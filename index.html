@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Virtual Fish Pond</title>
+<meta name="description" content="A soothing, silly virtual pond with emoji fish you can click for goofy thoughts."/>
+<style>
+  :root{
+    --water:#9bd3f9;
+    --water-dark:#0b3d66;
+    --bubble:#ffffff;
+    --bubble-text:#0b2b47;
+    --weed:#1fa97a;
+  }
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background: radial-gradient(1200px 800px at 50% 20%, #c9ecff 0%, var(--water) 40%, #73b7e5 100%);
+    overflow:hidden;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    color:#08304e;
+  }
+  .ui{
+    position:fixed; inset:16px 16px auto 16px;
+    display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+    z-index:1000;
+    user-select:none;
+  }
+  .btn{
+    border:1px solid rgba(255,255,255,.7);
+    background: rgba(255,255,255,.45);
+    backdrop-filter: blur(6px);
+    padding:10px 14px; border-radius:12px;
+    font-weight:600; cursor:pointer;
+    transition:.2s transform ease, .2s filter ease;
+  }
+  .btn:hover{ transform:translateY(-1px); filter:brightness(1.08); }
+  .toggle{ display:flex; gap:8px; align-items:center; }
+  .counter{ font-size:13px; opacity:.8}
+  .credits{
+    position:fixed; right:16px; bottom:12px; font-size:12px; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.4);
+    z-index: 900;
+  }
+  /* Pond base */
+  #pond{
+    position:relative;
+    width:100vw; height:100vh;
+  }
+  /* Seaweed for parallax vibes */
+  .weed{
+    position:absolute; bottom:-10px; width:8px; border-radius:16px 16px 0 0;
+    background: linear-gradient(#27c18d, var(--weed));
+    opacity:.85;
+    box-shadow: 0 0 10px rgba(0,0,0,.08) inset;
+    transform-origin: bottom center;
+    animation: sway 6s ease-in-out infinite;
+  }
+  @keyframes sway{
+    0%{ transform: rotate(0deg); }
+    50%{ transform: rotate(3deg) }
+    100%{ transform: rotate(0deg) }
+  }
+
+  /* Fish */
+  .fish{
+    position:absolute;
+    display:inline-flex; align-items:center; justify-content:center;
+    will-change: transform, left, right;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,.14));
+    cursor: pointer;
+    user-select:none;
+  }
+  .fish span{ font-size: 28px; display:block; transform: translateZ(0); }
+  .fish .name{ position:absolute; bottom:-16px; left:50%; transform:translateX(-50%); font-size:11px; opacity:.7; display:none; }
+  .fish.show-name .name{ display:block; }
+
+  /* Speech bubble */
+  .bubble{
+    position:absolute;
+    bottom: 36px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--bubble);
+    color: var(--bubble-text);
+    font-size: 13px;
+    line-height: 1.2;
+    padding: 8px 10px;
+    border-radius: 10px;
+    box-shadow: 0 8px 18px rgba(0,0,0,.15);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    animation: pop 3s ease forwards;
+  }
+  .bubble::after{
+    content: "";
+    position:absolute;
+    bottom:-6px; left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 6px solid var(--bubble);
+  }
+  @keyframes pop{
+    0%{ opacity:0; transform: translate(-50%, 8px) scale(.98); }
+    8%{ opacity:1; transform: translate(-50%, 0) scale(1); }
+    80%{ opacity:1; }
+    100%{ opacity:0; transform: translate(-50%, -6px) scale(.98); }
+  }
+
+  /* Night mode */
+  .night body, body.night{
+    background: radial-gradient(1200px 800px at 50% 20%, #0c2a42 0%, #0b3d66 40%, #09243b 100%);
+    color:#d1ecff;
+  }
+  body.night .btn{ background: rgba(0,0,0,.35); color:#e9f6ff; border-color: rgba(255,255,255,.4); }
+  body.night .bubble{ background:#08243a; color:#d1ecff; }
+  body.night .bubble::after{ border-top-color:#08243a; }
+</style>
+</head>
+<body>
+  <div class="ui" role="region" aria-label="Controls">
+    <button id="addFish" class="btn">➕ Add Fish</button>
+    <button id="spawnBubble" class="btn">💬 Random Bubble</button>
+    <label class="toggle btn" id="nightToggle">
+      <input type="checkbox" id="nightMode" aria-label="Night Mode" />
+      🌙 Night
+    </label>
+    <div class="counter" id="stats">Fish: 0</div>
+  </div>
+
+  <div id="pond" aria-label="Pond" role="application"></div>
+
+  <div class="credits">🐟 Virtual Pond · click fish for thoughts</div>
+
+<script>
+(function(){
+  const pond = document.getElementById('pond');
+  const stats = document.getElementById('stats');
+  const nightMode = document.getElementById('nightMode');
+  const addFishBtn = document.getElementById('addFish');
+  const bubbleBtn = document.getElementById('spawnBubble');
+
+  const fishEmojis = ['🐟','🐠','🐡','🦈','🐬','🦑','🦀','🦞','🦐','🐙'];
+  const names = ['Bubbles','Finley','Sardine','Captain Carp','Sir Splish','Gupp','Tilapio','Mackerina','Sharkira','Blobert'];
+  const lines = [
+    "I went to school once… a fish school.",
+    "99 problems but a net ain’t one.",
+    "Don’t trust the shrimp.",
+    "Glub glub, taxes are due.",
+    "This pond isn’t big enough for the both of us.",
+    "I think therefore I swim.",
+    "My cousin is sushi. We don’t talk about it.",
+    "Call me on my shell-phone.",
+    "I once swallowed a Wi-Fi router.",
+    "I invented jazz in 1917."
+  ];
+
+  // Make some seaweed
+  const weeds = 18;
+  for (let i=0;i<weeds;i++){
+    const w = document.createElement('div');
+    w.className = 'weed';
+    const h = 50 + Math.random()*120;
+    w.style.height = h+'px';
+    w.style.left = (Math.random()*100)+'vw';
+    w.style.animationDelay = (Math.random()*4)+'s';
+    pond.appendChild(w);
+  }
+
+  function rand(min,max){ return Math.random()*(max-min)+min; }
+  function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+
+  function updateStats(){ stats.textContent = `Fish: ${pond.querySelectorAll('.fish').length}`; }
+
+  function makeFish(){
+    const fish = document.createElement('div');
+    fish.className = 'fish';
+    fish.style.top = rand(10, 85) + 'vh';
+    fish.style.zIndex = String(100 + Math.floor(rand(0, 50)));
+    fish.dataset.speed = rand(12, 26).toFixed(2); // seconds to cross
+    fish.dataset.scale = rand(.8, 1.4).toFixed(2);
+    fish.dataset.dir = Math.random() < .5 ? 'ltr' : 'rtl';
+
+    const span = document.createElement('span');
+    span.textContent = pick(fishEmojis);
+    span.style.transform = `scale(${fish.dataset.scale})`;
+    fish.appendChild(span);
+
+    // optional name (hidden by default)
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = pick(names);
+    fish.appendChild(name);
+
+    // start position off-screen based on direction
+    const dir = fish.dataset.dir;
+    const startX = dir === 'ltr' ? '-10vw' : '110vw';
+    const endX = dir === 'ltr' ? '110vw' : '-10vw';
+    fish.style.left = startX;
+
+    pond.appendChild(fish);
+
+    // movement loop
+    function swim(){
+      const speed = Number(fish.dataset.speed);
+      fish.style.transition = `transform ${speed}s linear, left ${speed}s linear`;
+      fish.style.left = endX;
+      fish.style.transform = dir === 'ltr'
+        ? 'scaleX(1)'
+        : 'scaleX(-1)'; // flip when going right-to-left
+    }
+    // when reaches end, reset to other side and randomize a bit
+    fish.addEventListener('transitionend', () => {
+      fish.dataset.dir = fish.dataset.dir === 'ltr' ? 'rtl' : 'ltr';
+      const dir2 = fish.dataset.dir;
+      fish.dataset.speed = rand(12, 26).toFixed(2);
+      fish.style.transition = 'none';
+      fish.style.top = rand(10, 85) + 'vh';
+      fish.style.left = dir2 === 'ltr' ? '-10vw' : '110vw';
+      // force reflow then swim again
+      fish.getBoundingClientRect();
+      setTimeout(swim, 20);
+    });
+
+    // interactions
+    fish.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      say(fish, pick(lines));
+      // toggle name visibility for fun
+      fish.classList.toggle('show-name');
+    });
+    fish.addEventListener('mouseenter', ()=>{
+      // spook: speed up by halving duration temporarily
+      const original = Number(fish.dataset.speed);
+      fish.style.transitionDuration = (original/2)+'s';
+      setTimeout(()=>{ fish.style.transitionDuration = original+'s'; }, 1200);
+    });
+
+    // kick off
+    setTimeout(swim, 20);
+    updateStats();
+  }
+
+  function say(fish, text){
+    const b = document.createElement('div');
+    b.className = 'bubble';
+    b.textContent = text;
+    fish.appendChild(b);
+    setTimeout(()=> b.remove(), 2800);
+  }
+
+  // Controls
+  addFishBtn.addEventListener('click', makeFish);
+  bubbleBtn.addEventListener('click', ()=>{
+    const fishes = pond.querySelectorAll('.fish');
+    if (!fishes.length) return;
+    say(pick(fishes), pick(lines));
+  });
+  nightMode.addEventListener('change', ()=>{
+    document.body.classList.toggle('night', nightMode.checked);
+  });
+
+  // Start with a few fish
+  for(let i=0;i<5;i++) makeFish();
+
+  // Accessibility: click pond to add a fish
+  pond.addEventListener('click', (e)=>{
+    if (e.target === pond) makeFish();
+  });
+
+})();
+</script>
+</body>
+</html>
